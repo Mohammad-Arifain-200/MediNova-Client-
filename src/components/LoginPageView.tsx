@@ -134,7 +134,9 @@ export function LoginPageView({
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState('');
-  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [googleClientId, setGoogleClientId] = useState<string | null>(
+    () => (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() || null
+  );
 
   const meta = PORTAL_META[portalRole];
   const isAdminSetupMode = portalRole === 'admin' && !adminConfigured;
@@ -184,7 +186,7 @@ export function LoginPageView({
     if (portalRole === 'admin') return;
     if (!googleClientId) {
       const msg =
-        'Google OAuth is not configured yet. Add GOOGLE_CLIENT_ID in Settings > Secrets, or sign in / create an account with email and password.';
+        'Google OAuth is unavailable right now. Please sign in or create an account with email and password.';
       setError(msg);
       showToast(msg, 'warning');
       return;
