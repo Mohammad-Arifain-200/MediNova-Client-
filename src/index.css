@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brand-50: #eef5fc;
+  --color-brand-100: #d9e9f9;
+  --color-brand-200: #b7d3f2;
+  --color-brand-500: #1b63ad;
+  --color-brand-600: #124d8c;
+  --color-brand-700: #0d3b6e;
+  --color-brand-900: #0b1f3a;
+
+  --color-teal-50: #e7f7f5;
+  --color-teal-accent: #0d9488;
+  --color-teal-deep: #0f766e;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.hero-canvas {
+  background:
+    radial-gradient(ellipse 68% 58% at 86% 12%, rgba(13, 148, 136, 0.14), transparent 65%),
+    radial-gradient(ellipse 72% 60% at 12% 8%, rgba(18, 77, 140, 0.12), transparent 65%),
+    radial-gradient(circle at 50% 90%, rgba(217, 233, 249, 0.45), transparent 55%),
+    linear-gradient(180deg, #f1f7fd 0%, #f8fbff 100%);
+}
+
+.dark .hero-canvas {
+  background:
+    radial-gradient(ellipse 68% 58% at 86% 12%, rgba(45, 212, 191, 0.13), transparent 65%),
+    radial-gradient(ellipse 72% 60% at 12% 8%, rgba(37, 99, 235, 0.2), transparent 65%),
+    linear-gradient(180deg, #08111f 0%, #0b1629 100%);
+}
+
+.hero-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(18, 77, 140, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(18, 77, 140, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+.dark .hero-grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+
+.card-surface {
+  box-shadow: 0 12px 34px -16px rgba(11, 31, 58, 0.12);
+}
+
+.dark .card-surface {
+  box-shadow: 0 16px 38px -18px rgba(0, 0, 0, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
