@@ -85,6 +85,7 @@ export interface Department {
   feeRange: string;
   avgWait: string;
   commonConditions: string[];
+  status?: 'Active' | 'Inactive';
 }
 
 export interface Appointment {

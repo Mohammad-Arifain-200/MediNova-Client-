@@ -1,120 +1,199 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  BarChart3,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  DollarSign,
-  Download,
-  Edit3,
-  FilePlus2,
-  LayoutDashboard,
-  Plus,
-  Trash2,
-  Users,
-  Video,
-  X,
-} from 'lucide-react';
-import { apiRequest, AuthUser, EnrichedAppointment, OperatorAnalytics } from '../lib/api';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { apiRequest, AuthUser, EnrichedAppointment } from '../lib/api';
 import { useLiveSync } from '../lib/liveSync';
-import { ConsultationMode, Doctor, TimeSlot } from '../types/telehealth';
-import { DoctorAvatar } from './DoctorAvatar';
+import { ConsultationMode, Department, Doctor, TimeSlot } from '../types/telehealth';
 import { useToast } from './ToastProvider';
+import {
+  ALL_TIME_FILTER,
+  AnalyticsCalendar,
+  AnalyticsFilter,
+  localDate,
+  money,
+  NavEntry,
+  PaymentBars,
+  safeDateLabel,
+  StatusDonut,
+  toIsoDateKey,
+  WorkspaceShell,
+  WsAction,
+  WsBadge,
+  wsButton,
+  WsChartCard,
+  WsIcon,
+  wsInput,
+  WsModal,
+  WsModalForm,
+  wsPanel,
+  WsPerson,
+  wsPrimary,
+  WsRow,
+  WsTable,
+} from './WorkspaceKit';
 
 interface DoctorPortalViewProps {
   user: AuthUser;
   doctors: Doctor[];
   onStartVideoForQueue: (patientName: string) => void;
   onDoctorsRefresh: () => void;
+  onUserUpdated: (updated: AuthUser) => void;
+  onGoHome: () => void;
+  onSignOut: () => void;
 }
 
-type DoctorTab = 'overview' | 'slots' | 'queue' | 'analytics';
+const DESCRIPTIONS: Record<string, string> = {
+  'Schedule & Slots': 'Create and manage your consultation availability.',
+  'My Patients Queue': 'Review scheduled consultations, join video calls, and issue prescriptions.',
+  'Credentials & Docs': 'Review and update your specialist profile and verification details.',
+};
 
-const SIDEBAR_ITEMS: { id: DoctorTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'queue', label: 'Patient Queue', icon: Users },
-  { id: 'slots', label: 'Schedule & Slots', icon: Calendar },
-  { id: 'analytics', label: 'Analytics & Earnings', icon: BarChart3 },
-];
+function mapBookingChartStatus(status: EnrichedAppointment['status']): string {
+  if (status === 'Upcoming' || status === 'In Consultation') return 'Confirmed';
+  if (status === 'Completed') return 'Completed';
+  if (status === 'Cancelled' || status === 'Missed') return 'Cancelled';
+  return 'Pending';
+}
+
+function formatSlotDateForApi(isoDate: string): { date: string; day: string } {
+  const parsed = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: isoDate, day: 'Day' };
+  }
+  const day = parsed.toLocaleDateString('en-US', { weekday: 'short' });
+  const date = parsed.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+  return { date, day };
+}
 
 export function DoctorPortalView({
   user,
   doctors,
   onStartVideoForQueue,
   onDoctorsRefresh,
+  onUserUpdated,
+  onGoHome,
+  onSignOut,
 }: DoctorPortalViewProps) {
   const { showToast } = useToast();
-  const doctor = doctors.find((d) => d.id === user.doctorId) ?? doctors[0];
-  const [activeTab, setActiveTab] = useState<DoctorTab>('overview');
+  const doctor = (doctors.find((d) => d.id === user.doctorId) ?? null) as
+    | (Doctor & { verified?: boolean; suspended?: boolean })
+    | null;
+
+  const [view, setView] = useState('Analytics & Earnings');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<AnalyticsFilter>(ALL_TIME_FILTER);
+  const [modal, setModal] = useState<WsModal | null>(null);
 
   const [appointments, setAppointments] = useState<EnrichedAppointment[]>([]);
   const [slots, setSlots] = useState<TimeSlot[]>(doctor?.slots ?? []);
-  const [analytics, setAnalytics] = useState<OperatorAnalytics | null>(null);
-
-  // Add / Edit Slot Form
-  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
-  const [slotDate, setSlotDate] = useState('21 Dec 2026');
-  const [slotDay, setSlotDay] = useState('Mon');
-  const [slotTime, setSlotTime] = useState('5:30 PM');
-  const [slotMode, setSlotMode] = useState<ConsultationMode>('Online Video');
-  const [slotFee, setSlotFee] = useState(String(doctor?.fee ?? 1000));
-  const [savingSlot, setSavingSlot] = useState(false);
-
-  // Prescription modal
-  const [notePatient, setNotePatient] = useState<EnrichedAppointment | null>(null);
-  const [rxDiagnosis, setRxDiagnosis] = useState('');
-  const [rxAdvice, setRxAdvice] = useState('');
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [savingCredentials, setSavingCredentials] = useState(false);
 
   const loadPortalData = useCallback(() => {
     apiRequest<{ items: EnrichedAppointment[] }>('/api/appointments')
       .then((res) => setAppointments(res.items))
       .catch(() => {});
-    apiRequest<OperatorAnalytics>('/api/analytics/operator')
-      .then((res) => setAnalytics(res))
+    apiRequest<{ items: Department[] }>('/api/departments')
+      .then((res) => setDepartments(res.items))
       .catch(() => {});
-    if (doctor) {
-      apiRequest<{ slots: TimeSlot[] }>(`/api/slots/${doctor.id}`)
+    if (doctor?.id) {
+      apiRequest<{ slots: TimeSlot[] }>(`/api/slots/${encodeURIComponent(doctor.id)}`)
         .then((res) => setSlots(res.slots))
         .catch(() => {});
     }
-  }, [doctor]);
+  }, [doctor?.id]);
 
   useEffect(() => {
     loadPortalData();
   }, [loadPortalData]);
 
-  // Real-time sync when patients book/cancel or admin updates specialists
-  useLiveSync(['appointments', 'slots', 'doctors', 'payments', 'prescriptions'], () => {
+  useLiveSync(['appointments', 'slots', 'doctors', 'departments', 'payments', 'prescriptions'], () => {
     loadPortalData();
     onDoctorsRefresh();
   });
 
-  const handleStatusUpdate = async (
-    aptId: string,
-    status: 'Upcoming' | 'In Consultation' | 'Completed' | 'Cancelled'
-  ) => {
-    try {
-      await apiRequest(`/api/appointments/${aptId}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      showToast(`Appointment marked as ${status}.`, 'success');
-      loadPortalData();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Update failed.', 'error');
-    }
-  };
+  const navItems: NavEntry[] = [
+    ['Dashboard', 'Analytics & Earnings', 'chart'],
+    ['Specialist management', 'Schedule & Slots', 'calendar'],
+    [
+      'Specialist management',
+      'My Patients Queue',
+      'users',
+      appointments.filter((a) => a.status === 'Upcoming' || a.status === 'In Consultation').length,
+    ],
+    ['Specialist management', 'Credentials & Docs', 'shield'],
+  ];
 
-  const handleDownloadNote = (apt: EnrichedAppointment) => {
+  const bookingsWithDate = useMemo(
+    () =>
+      appointments.map((apt) => ({
+        ...apt,
+        isoDate: toIsoDateKey(apt.date, apt.createdAt),
+        payLabel: apt.paymentStatus ?? 'Unpaid',
+        chartStatus: mapBookingChartStatus(apt.status),
+      })),
+    [appointments]
+  );
+
+  const activeDay = 'day' in filter ? filter.day : undefined;
+  const range = 'period' in filter ? filter.period : undefined;
+  const startDate = localDate(range === 'Last 7 days' ? -6 : -29);
+  const todayIso = localDate(0);
+
+  const chartData = useMemo(() => {
+    const filtered = activeDay
+      ? bookingsWithDate.filter((b) => b.isoDate === activeDay)
+      : range === 'All time'
+      ? bookingsWithDate
+      : bookingsWithDate.filter((b) => b.isoDate >= startDate && b.isoDate <= todayIso);
+    return [...filtered].sort((a, b) =>
+      `${b.isoDate}${b.time}`.localeCompare(`${a.isoDate}${a.time}`)
+    );
+  }, [activeDay, bookingsWithDate, range, startDate, todayIso]);
+
+  const oldestRecord = chartData[chartData.length - 1];
+  const revenue = chartData.reduce(
+    (sum, b) => sum + (b.payLabel === 'Paid' ? Number(b.fee || 0) : 0),
+    0
+  );
+  const paidCount = chartData.filter((b) => b.payLabel === 'Paid').length;
+  const unpaidCount = chartData.length - paidCount;
+
+  const analytics = view === 'Analytics & Earnings';
+  const doctorStatusLabel = doctor
+    ? doctor.suspended
+      ? 'Suspended'
+      : doctor.verified === false
+      ? 'Pending'
+      : 'Verified'
+    : 'Pending';
+
+  const get = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
+  const actions = (...children: ReactNode[]) => (
+    <div className="flex items-center justify-end gap-1">{children}</div>
+  );
+  const go = (next: string) => {
+    setView(next);
+    setQuery('');
+  };
+  const matchesQuery = (row: WsRow) =>
+    row.search.toLowerCase().includes(query.trim().toLowerCase());
+
+  // --- Mutations ---
+  function handleDownloadNote(apt: EnrichedAppointment) {
     const lines = [
       'MEDINOVA CONSULTATION SUMMARY',
-      `Doctor: ${user.name || doctor.name} (${doctor.bmdcReg})`,
-      `Specialty: ${doctor.specialty} · ${doctor.hospital}`,
+      `Doctor: ${user.name || doctor?.name || 'Specialist'} (${user.bmdcReg || doctor?.bmdcReg || ''})`,
+      `Specialty: ${doctor?.specialty || user.specialty || ''} · ${doctor?.hospital || user.hospital || ''}`,
       `Patient: ${apt.patientName || 'Patient'}`,
       `Token: ${apt.tokenNumber}`,
       `Date & Time: ${apt.date} · ${apt.time} (${apt.mode})`,
       `Status: ${apt.status}`,
       `Reason / Symptoms: ${apt.reason}`,
+      `Notes: ${apt.notes || '—'}`,
       `Fee: BDT ${apt.fee.toLocaleString()}`,
     ];
     const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
@@ -127,529 +206,732 @@ export function DoctorPortalView({
     a.remove();
     URL.revokeObjectURL(url);
     showToast('Consultation note downloaded.', 'info');
-  };
+  }
 
-  const startEditSlot = (slot: TimeSlot) => {
-    setEditingSlotId(slot.id);
-    setSlotDay(slot.day);
-    setSlotDate(slot.date);
-    setSlotTime(slot.time);
-    setSlotMode(slot.mode);
-    setSlotFee(String(doctor?.fee ?? 1000));
-    setActiveTab('slots');
-  };
+  function openEditSlotModal(item?: TimeSlot) {
+    if (!doctor) {
+      showToast('Your specialist profile is pending admin verification.', 'info');
+      return;
+    }
+    const existingIso = item ? toIsoDateKey(item.date) : localDate(0);
+    setModal({
+      title: item ? 'Edit Consultation Slot' : 'Add Consultation Slot',
+      description: 'Set the date, time, mode, and consultation fee.',
+      action: item ? 'Update slot' : 'Add slot',
+      fields: [
+        { key: 'date', label: 'Date', type: 'date', value: existingIso },
+        {
+          key: 'time',
+          label: 'Time (e.g. 5:30 PM)',
+          value: item?.time ?? '5:30 PM',
+          placeholder: '5:30 PM',
+        },
+        {
+          key: 'mode',
+          label: 'Consultation mode',
+          value: item?.mode ?? 'Online Video',
+          options: [
+            { label: 'Online', value: 'Online Video' },
+            { label: 'In person', value: 'In-Person' },
+          ],
+        },
+        {
+          key: 'fee',
+          label: 'Fee (BDT)',
+          type: 'number',
+          value: String(doctor.fee ?? 1000),
+        },
+      ],
+      save: async (data) => {
+        const rawDate = get(data, 'date');
+        const time = get(data, 'time');
+        if (!rawDate || !time) return 'Enter both a date and a consultation time.';
+        const { date, day } = formatSlotDateForApi(rawDate);
+        const mode: ConsultationMode =
+          get(data, 'mode') === 'In-Person' ? 'In-Person' : 'Online Video';
+        const fee = Number(get(data, 'fee')) || doctor.fee;
 
-  const resetSlotForm = () => {
-    setEditingSlotId(null);
-    setSlotDay('Mon');
-    setSlotDate('21 Dec 2026');
-    setSlotTime('5:30 PM');
-    setSlotMode('Online Video');
-  };
+        if (item) {
+          const res = await apiRequest<{ slots: TimeSlot[] }>(
+            `/api/slots/${encodeURIComponent(doctor.id)}/${encodeURIComponent(item.id)}`,
+            {
+              method: 'PATCH',
+              body: JSON.stringify({ day, date, time, mode, fee }),
+            }
+          );
+          setSlots(res.slots);
+          showToast(`Updated slot ${date} · ${time}.`, 'success');
+        } else {
+          const res = await apiRequest<{ slots: TimeSlot[] }>('/api/slots', {
+            method: 'POST',
+            body: JSON.stringify({ day, date, time, mode, fee }),
+          });
+          setSlots(res.slots);
+          showToast(`Added slot ${date} · ${time}.`, 'success');
+        }
+        onDoctorsRefresh();
+      },
+    });
+  }
 
-  const handleSaveSlot = async (e: React.FormEvent) => {
-    e.preventDefault();
+  function openDeleteSlotModal(item: TimeSlot) {
     if (!doctor) return;
-    setSavingSlot(true);
-    try {
-      if (editingSlotId) {
+    setModal({
+      title: 'Delete consultation slot?',
+      description: `${item.date} at ${item.time} will be removed.`,
+      action: 'Delete',
+      danger: true,
+      save: async () => {
         const res = await apiRequest<{ slots: TimeSlot[] }>(
-          `/api/slots/${doctor.id}/${editingSlotId}`,
-          {
-            method: 'PATCH',
-            body: JSON.stringify({
-              day: slotDay.trim() || 'Day',
-              date: slotDate.trim(),
-              time: slotTime.trim(),
-              mode: slotMode,
-              fee: Number(slotFee) || doctor.fee,
-            }),
-          }
+          `/api/slots/${encodeURIComponent(doctor.id)}/${encodeURIComponent(item.id)}`,
+          { method: 'DELETE' }
         );
         setSlots(res.slots);
-        showToast(`Updated slot ${slotDate} · ${slotTime}.`, 'success');
-      } else {
-        const res = await apiRequest<{ slots: TimeSlot[] }>('/api/slots', {
-          method: 'POST',
+        onDoctorsRefresh();
+        showToast('Consultation slot removed.', 'info');
+      },
+    });
+  }
+
+  function openEditBookingModal(apt: (typeof bookingsWithDate)[number]) {
+    setModal({
+      title: 'Consultation notes',
+      description: `${apt.patientName || 'Patient'} · ${safeDateLabel(apt.isoDate)} at ${apt.time}`,
+      fields: [
+        {
+          key: 'status',
+          label: 'Booking status',
+          value: apt.status,
+          options: ['Upcoming', 'In Consultation', 'Completed', 'Cancelled', 'Missed'],
+        },
+        {
+          key: 'notes',
+          label: 'Visit notes (optional)',
+          value: apt.notes ?? '',
+          type: 'textarea',
+          optional: true,
+        },
+      ],
+      save: async (data) => {
+        await apiRequest(`/api/appointments/${encodeURIComponent(apt.id)}/status`, {
+          method: 'PATCH',
           body: JSON.stringify({
-            day: slotDay.trim() || 'Day',
-            date: slotDate.trim(),
-            time: slotTime.trim(),
-            mode: slotMode,
-            fee: Number(slotFee) || doctor.fee,
+            status: get(data, 'status'),
+            notes: get(data, 'notes'),
           }),
         });
-        setSlots(res.slots);
-        showToast(`Added slot ${slotDate} · ${slotTime}.`, 'success');
-      }
-      resetSlotForm();
-      onDoctorsRefresh();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Slot collision detected.', 'error');
-    } finally {
-      setSavingSlot(false);
-    }
-  };
+        showToast('Consultation updated.', 'success');
+        loadPortalData();
+      },
+    });
+  }
 
-  const handleDeleteSlot = async (slotId: string) => {
-    if (!doctor) return;
-    try {
-      const res = await apiRequest<{ slots: TimeSlot[] }>(`/api/slots/${doctor.id}/${slotId}`, {
-        method: 'DELETE',
-      });
-      setSlots(res.slots);
-      onDoctorsRefresh();
-      showToast('Slot removed and synced across portals.', 'info');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to remove slot.', 'error');
-    }
-  };
+  function openPrescriptionModal(apt: EnrichedAppointment) {
+    setModal({
+      title: `Digital Prescription — ${apt.patientName || 'Patient'}`,
+      description: `${apt.date} · ${apt.time} · Token ${apt.tokenNumber}`,
+      action: 'Send Prescription',
+      fields: [
+        {
+          key: 'diagnosis',
+          label: 'Diagnosis / Primary note',
+          placeholder: 'e.g. Mild hypertension follow-up',
+        },
+        {
+          key: 'advice',
+          label: 'Medications, dosage & advice',
+          type: 'textarea',
+          placeholder: 'Enter medications, dosage instructions, and follow-up advice...',
+        },
+      ],
+      save: async (data) => {
+        const diagnosis = get(data, 'diagnosis');
+        const advice = get(data, 'advice');
+        if (!diagnosis || !advice) return 'Enter diagnosis and prescription advice.';
+        await apiRequest('/api/prescriptions', {
+          method: 'POST',
+          body: JSON.stringify({
+            patientId: apt.patientId,
+            appointmentId: apt.id,
+            patientName: apt.patientName || 'Patient',
+            diagnosis,
+            advice,
+          }),
+        });
+        showToast(`Digital prescription sent for ${apt.patientName || 'patient'}.`, 'success');
+      },
+    });
+  }
 
-  const handleSavePrescription = async (e: React.FormEvent) => {
+  async function handleSaveCredentials(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!notePatient) return;
+    const data = new FormData(e.currentTarget);
+    const departmentId = get(data, 'departmentId');
+    setSavingCredentials(true);
     try {
-      await apiRequest('/api/prescriptions', {
-        method: 'POST',
+      const res = await apiRequest<{ user: AuthUser }>('/api/profile', {
+        method: 'PATCH',
         body: JSON.stringify({
-          patientId: notePatient.patientId,
-          appointmentId: notePatient.id,
-          patientName: notePatient.patientName || 'Patient',
-          diagnosis: rxDiagnosis.trim() || 'Consultation Follow-up',
-          advice: rxAdvice.trim(),
+          departmentId: departmentId || undefined,
+          hospital: get(data, 'clinic'),
+          city: get(data, 'city'),
+          fee: Number(get(data, 'fee')) || undefined,
+          experienceYears: Number(get(data, 'experience')),
+          bio: get(data, 'bio'),
         }),
       });
-      showToast(`Digital prescription sent for ${notePatient.patientName || 'patient'}.`, 'success');
-      setNotePatient(null);
-      setRxDiagnosis('');
-      setRxAdvice('');
+      onUserUpdated(res.user);
+      onDoctorsRefresh();
+      showToast('Profile & credentials updated and synced live.', 'success');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to save prescription.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to save credentials.', 'error');
+    } finally {
+      setSavingCredentials(false);
     }
-  };
+  }
 
-  if (!doctor) return null;
+  // --- Tables ---
+  const bookingColumns = ['Patient', 'Specialist', 'Schedule & mode', 'Payment', 'Status', 'Actions'];
+  const buildBookingRows = (
+    items: typeof bookingsWithDate,
+    queue = false,
+    showFee = false
+  ): WsRow[] =>
+    items.map((b, i) => ({
+      id: b.id,
+      search: `${b.tokenNumber} ${b.patientName ?? ''} ${b.reason} ${b.notes ?? ''} ${b.date} ${b.status} ${b.payLabel}`,
+      cells: [
+        <WsPerson
+          key="p"
+          name={b.patientName || 'Patient'}
+          detail={b.tokenNumber || b.id}
+          color={i}
+        />,
+        queue ? (
+          <div key="n" className="max-w-xs">
+            <div className="line-clamp-1 text-ink">{b.notes || b.reason || 'No notes yet'}</div>
+            {b.notes && b.reason && (
+              <div className="line-clamp-1 text-xs text-muted">Symptom: {b.reason}</div>
+            )}
+          </div>
+        ) : (
+          <span key="d">{b.doctorName}</span>
+        ),
+        <div key="s">
+          <strong className="text-ink">{safeDateLabel(b.isoDate)}</strong>
+          <div className="mt-0.5 text-xs text-muted">
+            {b.time} · {b.mode === 'Online Video' ? 'Online' : 'In person'}
+          </div>
+        </div>,
+        ...(showFee
+          ? [
+              <strong key="f" className="text-brand tabular-nums">
+                {money(b.fee)}
+              </strong>,
+            ]
+          : []),
+        <WsBadge key="pay">{b.payLabel}</WsBadge>,
+        <WsBadge key="st">{b.status}</WsBadge>,
+        actions(
+          queue && b.mode === 'Online Video' && b.status !== 'Cancelled' ? (
+            <WsAction
+              key="vid"
+              icon="video"
+              label={`Start video call with ${b.patientName || 'patient'}`}
+              onClick={() => onStartVideoForQueue(b.patientName || 'Patient')}
+            />
+          ) : null,
+          queue ? (
+            <WsAction
+              key="rx"
+              icon="file"
+              label={`Issue prescription for ${b.patientName || 'patient'}`}
+              onClick={() => openPrescriptionModal(b)}
+            />
+          ) : null,
+          queue ? (
+            <WsAction
+              key="dl"
+              icon="download"
+              label={`Download note for ${b.patientName || 'patient'}`}
+              onClick={() => handleDownloadNote(b)}
+            />
+          ) : null,
+          <WsAction
+            key="edit"
+            icon="edit"
+            label={`Update ${b.patientName || 'patient'}'s consultation`}
+            onClick={() => openEditBookingModal(b)}
+          />
+        ),
+      ],
+    }));
 
-  const docAnalytics = analytics?.perDoctor[0];
-  const monthlyEntries = Object.entries(docAnalytics?.monthlyVolume ?? { 'Dec 2026': appointments.length });
-  const maxVolume = Math.max(1, ...monthlyEntries.map(([, v]) => v));
+  let table: { columns: string[]; rows: WsRow[] } | undefined;
+
+  if (view === 'My Patients Queue') {
+    table = {
+      columns: ['Patient', 'Visit notes', ...bookingColumns.slice(2)],
+      rows: buildBookingRows(bookingsWithDate, true),
+    };
+  }
+
+  if (view === 'Schedule & Slots') {
+    table = {
+      columns: ['Date', 'Time', 'Mode', 'Fee', 'Status', 'Actions'],
+      rows: slots.map((s) => ({
+        id: s.id,
+        search: `${s.day} ${s.date} ${s.time} ${s.mode} ${s.available ? 'Available' : 'Booked'}`,
+        cells: [
+          <strong key="d" className="text-ink">
+            {s.day}, {s.date}
+          </strong>,
+          s.time,
+          <WsBadge key="m">{s.mode === 'Online Video' ? 'Online' : 'In person'}</WsBadge>,
+          <strong key="f" className="text-brand tabular-nums">
+            {money(doctor?.fee ?? 0)}
+          </strong>,
+          <WsBadge key="st">{s.available ? 'Available' : 'Booked'}</WsBadge>,
+          !s.available ? (
+            <div key="res" className="text-right text-sm text-muted">
+              Reserved
+            </div>
+          ) : (
+            actions(
+              <WsAction
+                key="edit"
+                icon="edit"
+                label={`Edit slot ${s.date} at ${s.time}`}
+                onClick={() => openEditSlotModal(s)}
+              />,
+              <WsAction
+                key="del"
+                icon="trash"
+                label={`Delete slot ${s.date} at ${s.time}`}
+                danger
+                onClick={() => openDeleteSlotModal(s)}
+              />
+            )
+          ),
+        ],
+      })),
+    };
+  }
+
+  // --- Analytics metrics & charts ---
+  const metrics = [
+    {
+      title: 'Consultation Earnings',
+      value: money(revenue),
+      note: 'From paid consultations',
+      icon: 'wallet',
+      color: 'bg-[#dbf2e9] text-[#136851]',
+      tag: 'Paid',
+    },
+    {
+      title: 'Total Bookings',
+      value: chartData.length,
+      note: activeDay ? 'Consultations on this date' : 'Consultations in this period',
+      icon: 'calendar',
+      color: 'bg-[#e5effe] text-[#215bae]',
+      tag: 'Visits',
+    },
+    activeDay
+      ? {
+          title: 'Paid Bookings',
+          value: paidCount,
+          note: 'Bookings with payment received',
+          icon: 'check',
+          color: 'bg-[#eee6fb] text-[#623c9e]',
+          tag: 'Paid',
+        }
+      : {
+          title: 'Available Slots',
+          value: slots.filter((s) => s.available).length,
+          note: 'Open for consultation',
+          icon: 'users',
+          color: 'bg-[#eee6fb] text-[#623c9e]',
+          tag: 'Open',
+        },
+    {
+      title: 'Completed Visits',
+      value: chartData.filter((b) => b.chartStatus === 'Completed').length,
+      note: 'Consultations completed',
+      icon: 'shield',
+      color: 'bg-[#fff0df] text-[#8a4c18]',
+      tag: 'Completed',
+    },
+  ];
+
+  const donutEntries = [
+    {
+      label: 'Confirmed',
+      color: '#3378c9',
+      count: chartData.filter((b) => b.chartStatus === 'Confirmed').length,
+    },
+    {
+      label: 'Completed',
+      color: '#159e7c',
+      count: chartData.filter((b) => b.chartStatus === 'Completed').length,
+    },
+    {
+      label: 'Pending',
+      color: '#e8a32c',
+      count: chartData.filter((b) => b.chartStatus === 'Pending').length,
+    },
+    {
+      label: 'Cancelled',
+      color: '#d85b68',
+      count: chartData.filter((b) => b.chartStatus === 'Cancelled').length,
+    },
+  ];
+
+  const topSpecialties = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const b of chartData) {
+      const name = b.specialty || doctor?.specialty || user.specialty || 'Specialist';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 3);
+  }, [chartData, doctor?.specialty, user.specialty]);
+
+  const bookingHistory = (
+    <section
+      aria-label={activeDay ? 'Daily booking details' : 'Booking history'}
+      className={activeDay ? 'mt-5' : undefined}
+    >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-lg font-extrabold text-ink">
+            {activeDay ? 'Daily Booking Details' : 'Booking History'}
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            {activeDay
+              ? `${safeDateLabel(activeDay, {
+                  weekday: 'long',
+                  month: 'long',
+                  day: 'numeric',
+                  year: 'numeric',
+                })} · ${chartData.length} ${chartData.length === 1 ? 'booking' : 'bookings'}`
+              : oldestRecord
+              ? `${safeDateLabel(oldestRecord.isoDate)} – ${safeDateLabel(
+                  chartData[0].isoDate
+                )} · ${chartData.length} ${chartData.length === 1 ? 'record' : 'records'}`
+              : 'No records in the selected period.'}
+          </p>
+        </div>
+        {!activeDay && (
+          <button type="button" className={wsButton} onClick={() => go('My Patients Queue')}>
+            Patient queue <WsIcon name="arrow" size={16} />
+          </button>
+        )}
+      </div>
+      {activeDay && !chartData.length ? (
+        <div className={`${wsPanel} p-6 text-sm text-muted`}>
+          No bookings or earnings recorded for this date.
+        </div>
+      ) : (
+        <WsTable
+          key={`doctor:${activeDay ?? range}`}
+          columns={[...bookingColumns.slice(0, 3), 'Fee', ...bookingColumns.slice(3)]}
+          rows={buildBookingRows(chartData, false, true)}
+        />
+      )}
+    </section>
+  );
+
+  const sortedDepartments = [...departments].sort((a, b) => a.name.localeCompare(b.name));
 
   return (
-    <div className="bg-[#f4f8fc] dark:bg-[#08111f] min-h-[calc(100vh-72px)] py-8">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Sidebar */}
-        <aside className="lg:col-span-3 space-y-4">
-          <div className="bg-white dark:bg-[#0f1b2e] border border-[#dbe7f4] dark:border-slate-800 rounded-2xl p-5 card-surface space-y-5">
-            <div className="flex items-center gap-3">
-              <DoctorAvatar src={doctor.avatar} name={user.name || doctor.name} size="md" />
-              <div className="min-w-0">
-                <p className="font-display text-[15px] font-bold text-[#0b1f3a] dark:text-white truncate">
-                  {user.name || doctor.name}
-                </p>
-                <p className="text-xs text-[#0d9488] font-semibold truncate">
-                  BMDC {user.bmdcReg || doctor.bmdcReg}
-                </p>
-              </div>
-            </div>
-
-            <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
-              {SIDEBAR_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13.5px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      active
-                        ? 'bg-[#eef5fc] dark:bg-[#1a2b46] text-[#124d8c] dark:text-[#60a5fa] font-semibold'
-                        : 'text-[#4c617d] dark:text-slate-300 hover:bg-[#f4f8fc] dark:hover:bg-slate-800/50'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <div className="rounded-xl bg-[#eefaf7] dark:bg-[#10292d] border border-[#c6eee4] dark:border-teal-800/60 p-3 text-xs text-[#0f766e] dark:text-[#5eead4] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Real-time slot &amp; queue sync active</span>
-            </div>
+    <WorkspaceShell
+      roleLabel="Doctor"
+      navItems={navItems}
+      activeView={view}
+      onSelectView={go}
+      profileName={user.name || doctor?.name || 'Specialist'}
+      profileDetail={doctor?.specialty || user.specialty || 'Medical Specialist'}
+      onGoHome={onGoHome}
+      onSignOut={onSignOut}
+    >
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[.13em] text-brand uppercase">
+            <span className="size-2 rounded-full bg-[#159e87]" />
+            Specialist workspace
           </div>
-        </aside>
-
-        {/* Main Workspace */}
-        <section className="lg:col-span-9 space-y-6">
-          {/* Header Banner */}
-          <div className="bg-gradient-to-r from-[#0b1f3a] via-[#124d8c] to-[#0d7377] text-white rounded-2xl p-6 card-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-semibold text-teal-200">
-                Specialist Workspace · {doctor.specialty}
-              </p>
-              <h1 className="font-display text-[24px] font-extrabold">
-                {user.name || doctor.name}
-              </h1>
-              <p className="text-sm text-blue-100">
-                {doctor.hospital}, {doctor.city} · Fee ৳{doctor.fee.toLocaleString()}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveTab('slots')}
-              className="px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-sm font-semibold whitespace-nowrap self-start sm:self-auto cursor-pointer"
-            >
-              + Manage Slots
-            </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="font-heading text-[clamp(1.65rem,3vw,2.15rem)] leading-tight font-extrabold tracking-[-.035em] text-ink">
+              {view === 'Credentials & Docs'
+                ? 'Specialist Credentials & Verification'
+                : view === 'Schedule & Slots'
+                ? 'Schedule & Time Slots'
+                : view}
+            </h1>
+            {(view === 'Schedule & Slots' || !doctor) && (
+              <WsBadge>{doctorStatusLabel}</WsBadge>
+            )}
           </div>
+          <p className="mt-2 text-sm text-muted">
+            {analytics
+              ? 'Track your consultation activity and earnings.'
+              : DESCRIPTIONS[view] ?? ''}
+          </p>
+        </div>
 
-          {/* KPI Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              {
-                label: 'Queue Bookings',
-                value: String(appointments.filter((a) => a.status !== 'Cancelled').length),
-                icon: Users,
-                accent: 'text-[#124d8c] dark:text-[#60a5fa]',
-              },
-              {
-                label: 'Total Revenue',
-                value: `৳${(analytics?.totals.totalRevenue ?? 0).toLocaleString()}`,
-                icon: DollarSign,
-                accent: 'text-[#0d9488] dark:text-[#2dd4bf]',
-              },
-              {
-                label: 'Open Slots',
-                value: String(slots.filter((s) => s.available).length),
-                icon: Clock,
-                accent: 'text-[#0284c7] dark:text-sky-400',
-              },
-              {
-                label: 'Average Rating',
-                value: (analytics?.totals.avgRating ?? doctor.rating).toFixed(1),
-                icon: BarChart3,
-                accent: 'text-amber-600 dark:text-amber-400',
-              },
-            ].map((kpi) => {
-              const Icon = kpi.icon;
-              return (
-                <div
-                  key={kpi.label}
-                  className="bg-white dark:bg-[#0f1b2e] border border-[#e0eaf6] dark:border-slate-800 rounded-2xl p-4 card-surface"
-                >
-                  <div className="flex items-center justify-between text-xs text-[#586d8a] dark:text-slate-400">
-                    <span>{kpi.label}</span>
-                    <Icon className="w-4 h-4 text-[#0d9488]" />
-                  </div>
-                  <p className={`font-display text-2xl font-extrabold tabular-nums mt-1 ${kpi.accent}`}>
-                    {kpi.value}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Overview / Queue */}
-          {(activeTab === 'overview' || activeTab === 'queue') && (
-            <div className="bg-white dark:bg-[#0f1b2e] border border-[#e0eaf6] dark:border-slate-800 rounded-2xl p-5 card-surface space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold text-[#0b1f3a] dark:text-white">
-                  My Patients Queue
-                </h2>
-                <span className="text-xs font-semibold text-[#0d9488]">
-                  {appointments.length} total records
+        {analytics ? (
+          <AnalyticsCalendar
+            filter={filter}
+            dates={bookingsWithDate.map((b) => b.isoDate)}
+            onChange={setFilter}
+          />
+        ) : (
+          table && (
+            <div className="flex max-w-full flex-wrap items-center gap-2">
+              <label className="relative flex w-[225px] max-w-full items-center">
+                <span className="pointer-events-none absolute left-3 text-muted">
+                  <WsIcon name="search" size={16} />
                 </span>
-              </div>
-
-              {appointments.length === 0 ? (
-                <p className="text-sm text-[#586d8a] dark:text-slate-400 py-8 text-center">
-                  No appointments in your queue yet. New bookings from patients appear here immediately.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {appointments.map((apt) => (
-                    <div
-                      key={apt.id}
-                      className="rounded-xl border border-[#e3edf7] dark:border-slate-700 bg-[#fafdff] dark:bg-[#0b1629] p-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-[#124d8c] dark:text-[#60a5fa] tabular-nums">
-                            {apt.tokenNumber}
-                          </span>
-                          <span className="font-bold text-[15px] text-[#0b1f3a] dark:text-white">
-                            {apt.patientName || 'Patient'}
-                          </span>
-                          <span
-                            className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                              apt.status === 'Completed'
-                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200'
-                                : apt.status === 'In Consultation'
-                                ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-200'
-                                : apt.status === 'Cancelled'
-                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
-                            }`}
-                          >
-                            {apt.status}
-                          </span>
-                        </div>
-                        <p className="text-xs text-[#556b88] dark:text-slate-400">
-                          {apt.date} · {apt.time} · {apt.mode} · Symptom: {apt.reason}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {apt.mode === 'Online Video' && apt.status !== 'Cancelled' && (
-                          <button
-                            type="button"
-                            onClick={() => onStartVideoForQueue(apt.patientName || 'Patient')}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#124d8c] hover:bg-[#0d3b6e] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            <Video className="w-3.5 h-3.5" />
-                            Video Call
-                          </button>
-                        )}
-                        {apt.status === 'Upcoming' && (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusUpdate(apt.id, 'In Consultation')}
-                            className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold cursor-pointer"
-                          >
-                            Start
-                          </button>
-                        )}
-                        {(apt.status === 'Upcoming' || apt.status === 'In Consultation') && (
-                          <button
-                            type="button"
-                            onClick={() => handleStatusUpdate(apt.id, 'Completed')}
-                            className="px-3 py-1.5 rounded-lg bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            Complete
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setNotePatient(apt)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#d6e4f4] dark:border-slate-700 text-xs font-semibold text-[#0b1f3a] dark:text-slate-200 cursor-pointer"
-                        >
-                          <FilePlus2 className="w-3.5 h-3.5" />
-                          Rx
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDownloadNote(apt)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#d6e4f4] dark:border-slate-700 text-xs font-semibold text-[#556b88] dark:text-slate-300 cursor-pointer"
-                          title="Download Consultation Note"
-                        >
-                          <Download className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <input
+                  type="search"
+                  aria-label={`Search ${view}`}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={`Search ${view === 'Schedule & Slots' ? 'date or mode' : 'records'}…`}
+                  className={`${wsInput} pl-9`}
+                />
+              </label>
+              {view === 'Schedule & Slots' && (
+                <button type="button" className={wsPrimary} onClick={() => openEditSlotModal()}>
+                  <WsIcon name="plus" size={17} /> Add Slot
+                </button>
               )}
             </div>
-          )}
+          )
+        )}
+      </div>
 
-          {/* Schedule & Slots (Create / Edit / Delete with Collision Protection) */}
-          {(activeTab === 'overview' || activeTab === 'slots') && (
-            <div className="bg-white dark:bg-[#0f1b2e] border border-[#e0eaf6] dark:border-slate-800 rounded-2xl p-5 card-surface space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-lg font-bold text-[#0b1f3a] dark:text-white">
-                  {editingSlotId ? 'Edit Consultation Slot' : 'Manage Schedule & Slots'}
-                </h2>
-                {editingSlotId && (
-                  <button
-                    type="button"
-                    onClick={resetSlotForm}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" /> Cancel Edit
-                  </button>
-                )}
-              </div>
+      {!doctor && (
+        <div className={`${wsPanel} mb-5 border-[#f2d6a2] bg-[#fffaf0] p-4 text-sm text-[#835116]`}>
+          Your doctor registration is awaiting Admin approval. Once approved in{' '}
+          <strong>Doctor Verification</strong>, your patient queue and consultation slots will sync
+          here automatically.
+        </div>
+      )}
 
-              <form onSubmit={handleSaveSlot} className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
-                <input
-                  value={slotDay}
-                  onChange={(e) => setSlotDay(e.target.value)}
-                  placeholder="Day (e.g. Mon)"
-                  className="px-3 py-2 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-xs"
-                />
-                <input
-                  value={slotDate}
-                  onChange={(e) => setSlotDate(e.target.value)}
-                  placeholder="21 Dec 2026"
-                  required
-                  className="px-3 py-2 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-xs"
-                />
-                <input
-                  value={slotTime}
-                  onChange={(e) => setSlotTime(e.target.value)}
-                  placeholder="5:30 PM"
-                  required
-                  className="px-3 py-2 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-xs"
-                />
-                <select
-                  value={slotMode}
-                  onChange={(e) => setSlotMode(e.target.value as ConsultationMode)}
-                  className="px-3 py-2 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-xs"
-                >
-                  <option value="Online Video">Online Video</option>
-                  <option value="In-Person">In-Person</option>
-                </select>
-                <input
-                  type="number"
-                  min={100}
-                  value={slotFee}
-                  onChange={(e) => setSlotFee(e.target.value)}
-                  placeholder="Fee BDT"
-                  className="px-3 py-2 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-xs"
-                />
-                <button
-                  type="submit"
-                  disabled={savingSlot}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {savingSlot ? 'Saving...' : editingSlotId ? 'Save Edit' : 'Add Slot'}
-                </button>
-              </form>
+      {analytics && (
+        <>
+          <section
+            aria-label="Key metrics"
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            {metrics.map((metric) => (
+              <article key={metric.title} className={`${wsPanel} p-4 lg:p-5`}>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`grid size-10 place-items-center rounded-lg ${metric.color}`}>
+                    <WsIcon name={metric.icon} size={20} />
+                  </span>
+                  <WsBadge>{metric.tag}</WsBadge>
+                </div>
+                <h2 className="mt-3 text-sm font-bold text-muted">{metric.title}</h2>
+                <div className="mt-1 font-heading text-[29px] leading-tight font-extrabold tracking-tight text-ink tabular-nums">
+                  {metric.value}
+                </div>
+                <p className="mt-2 text-sm text-muted">{metric.note}</p>
+              </article>
+            ))}
+          </section>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
-                {slots.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="rounded-xl border border-[#e3edf7] dark:border-slate-700 bg-[#fafdff] dark:bg-[#0b1629] p-3 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-bold text-[#0b1f3a] dark:text-white truncate">
-                        {slot.day}, {slot.date} · {slot.time}
-                      </p>
-                      <p className="text-[#556b88] dark:text-slate-400">{slot.mode}</p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => startEditSlot(slot)}
-                        className="p-1.5 rounded-lg text-[#124d8c] dark:text-[#60a5fa] hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer"
-                        aria-label="Edit slot"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSlot(slot.id)}
-                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                        aria-label="Delete slot"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+          {activeDay && bookingHistory}
+
+          <div className="my-5 grid gap-4 lg:grid-cols-2">
+            <WsChartCard title="Booking Status" description="Consultations by booking status">
+              <StatusDonut total={chartData.length} entries={donutEntries} />
+            </WsChartCard>
+            <WsChartCard title="Payment Status" description="Paid and unpaid consultation bookings">
+              <PaymentBars paid={paidCount} unpaid={unpaidCount} />
+            </WsChartCard>
+          </div>
+
+          <div className="mb-5 grid gap-4 lg:grid-cols-2">
+            <WsChartCard
+              title="Revenue & Bookings"
+              description="Paid revenue and consultation volume for the selected period"
+            >
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                {[
+                  ['Paid revenue', money(revenue)],
+                  ['Total bookings', chartData.length],
+                ].map(([title, value]) => (
+                  <div key={String(title)} className="rounded-lg bg-canvas p-4">
+                    <p className="text-sm text-muted">{title}</p>
+                    <strong className="mt-1 block font-heading text-xl text-ink tabular-nums">
+                      {value}
+                    </strong>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            </WsChartCard>
 
-          {/* Analytics & Earnings */}
-          {activeTab === 'analytics' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="bg-white dark:bg-[#0f1b2e] border border-[#e0eaf6] dark:border-slate-800 rounded-2xl p-5 card-surface space-y-4">
-                <h2 className="font-display text-lg font-bold text-[#0b1f3a] dark:text-white">
-                  Monthly Appointment Volume
-                </h2>
-                <div className="space-y-3">
-                  {monthlyEntries.map(([month, count]) => (
-                    <div key={month} className="space-y-1">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-semibold text-[#0b1f3a] dark:text-white">{month}</span>
-                        <span className="text-[#0d9488] font-bold tabular-nums">{count} visits</span>
-                      </div>
-                      <div className="h-2.5 rounded-full bg-[#eaf1f9] dark:bg-slate-800 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#124d8c] to-[#0d9488]"
-                          style={{ width: `${Math.max(10, Math.round((count / maxVolume) * 100))}%` }}
-                        />
-                      </div>
+            <WsChartCard
+              title="Consultations by Specialty"
+              description="Leading specialties by booking volume"
+            >
+              <ul className="mt-4 space-y-3">
+                {topSpecialties.map((s) => (
+                  <li key={s.name} className="text-sm">
+                    <div className="mb-1 flex justify-between gap-2">
+                      <span className="text-ink">{s.name}</span>
+                      <strong className="text-ink tabular-nums">{s.count}</strong>
                     </div>
-                  ))}
-                </div>
-              </div>
+                    <div className="h-2 rounded bg-canvas">
+                      <div
+                        className="h-full rounded bg-brand"
+                        style={{
+                          width: `${chartData.length ? (s.count / chartData.length) * 100 : 0}%`,
+                        }}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {!chartData.length && (
+                <p className="mt-4 text-sm text-muted">No consultations in this period.</p>
+              )}
+            </WsChartCard>
+          </div>
 
-              <div className="bg-white dark:bg-[#0f1b2e] border border-[#e0eaf6] dark:border-slate-800 rounded-2xl p-5 card-surface space-y-4">
-                <h2 className="font-display text-lg font-bold text-[#0b1f3a] dark:text-white">
-                  Consultation Mode Split
-                </h2>
-                <div className="grid grid-cols-2 gap-3 text-center">
-                  <div className="rounded-xl bg-[#eef5fc] dark:bg-[#1a2b46] p-4">
-                    <p className="font-display text-2xl font-extrabold text-[#124d8c] dark:text-[#60a5fa] tabular-nums">
-                      {analytics?.totals.onlineCount ?? 0}
-                    </p>
-                    <p className="text-xs text-[#556b88] dark:text-slate-300 mt-1">Online Video</p>
-                  </div>
-                  <div className="rounded-xl bg-[#eefaf7] dark:bg-[#10292d] p-4">
-                    <p className="font-display text-2xl font-extrabold text-[#0d9488] dark:text-[#2dd4bf] tabular-nums">
-                      {analytics?.totals.inPersonCount ?? 0}
-                    </p>
-                    <p className="text-xs text-[#556b88] dark:text-slate-300 mt-1">In-Person Chamber</p>
-                  </div>
-                </div>
-                <p className="text-xs text-[#647b99] dark:text-slate-400">
-                  Aggregation stages: {analytics?.pipeline?.join(' → ') || '$match → $group → $project'}
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
-      </div>
+          {!activeDay && bookingHistory}
+        </>
+      )}
 
-      {/* Digital Rx Modal */}
-      {notePatient && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+      {table && (
+        <WsTable
+          key={`${view}:${query}`}
+          columns={table.columns}
+          rows={table.rows.filter(matchesQuery)}
+          emptyMessage={
+            view === 'My Patients Queue'
+              ? 'No appointments in your queue yet. New bookings appear here immediately.'
+              : 'No matching records.'
+          }
+        />
+      )}
+
+      {view === 'Credentials & Docs' && (
+        <section className={`${wsPanel} max-w-3xl p-5 sm:p-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <WsPerson
+              name={user.name || doctor?.name || 'Specialist'}
+              detail={doctor?.specialty || user.specialty || 'Medical Specialist'}
+            />
+            <WsBadge>{doctorStatusLabel}</WsBadge>
+          </div>
           <form
-            onSubmit={handleSavePrescription}
-            className="bg-white dark:bg-[#0f1b2e] border border-[#dce7f4] dark:border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4"
+            key={doctor?.id ?? user.id}
+            className="mt-6 grid gap-4 sm:grid-cols-2"
+            onSubmit={handleSaveCredentials}
           >
-            <h3 className="font-display text-lg font-bold text-[#0b1f3a] dark:text-white">
-              Issue Digital Prescription · {notePatient.patientName || 'Patient'}
-            </h3>
-            <input
-              required
-              value={rxDiagnosis}
-              onChange={(e) => setRxDiagnosis(e.target.value)}
-              placeholder="Diagnosis / Primary Note"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-sm"
-            />
-            <textarea
-              required
-              rows={3}
-              value={rxAdvice}
-              onChange={(e) => setRxAdvice(e.target.value)}
-              placeholder="Medications, dosage instructions & follow-up advice..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#dce7f4] dark:border-slate-700 bg-[#f7fafd] dark:bg-[#0b1629] text-sm"
-            />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setNotePatient(null)}
-                className="px-4 py-2 rounded-xl border border-[#dce7f4] text-sm font-semibold cursor-pointer"
+            <label className="text-sm font-bold text-ink">
+              Department
+              <select
+                name="departmentId"
+                className={`${wsInput} mt-1.5 font-normal`}
+                defaultValue={doctor?.departmentId ?? ''}
+                required
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-[#124d8c] text-white text-sm font-semibold cursor-pointer"
-              >
-                Save Rx
+                <option value="" disabled>
+                  Select a department
+                </option>
+                {sortedDepartments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                    {dept.status === 'Inactive' ? ' (Inactive)' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="text-sm font-bold text-ink">
+              BMDC registration number
+              <input
+                name="registration"
+                className={`${wsInput} mt-1.5 font-normal read-only:bg-canvas`}
+                type="text"
+                defaultValue={doctor?.bmdcReg || user.bmdcReg || ''}
+                readOnly
+              />
+            </label>
+
+            <label className="text-sm font-bold text-ink">
+              Clinic affiliation
+              <input
+                name="clinic"
+                className={`${wsInput} mt-1.5 font-normal`}
+                type="text"
+                defaultValue={doctor?.hospital || user.hospital || ''}
+                required
+              />
+            </label>
+
+            <label className="text-sm font-bold text-ink">
+              Location / city
+              <input
+                name="city"
+                className={`${wsInput} mt-1.5 font-normal`}
+                type="text"
+                defaultValue={doctor?.city || user.city || 'Dhaka'}
+                required
+              />
+            </label>
+
+            <label className="text-sm font-bold text-ink">
+              Consultation fee (BDT)
+              <input
+                name="fee"
+                className={`${wsInput} mt-1.5 font-normal`}
+                type="number"
+                min={100}
+                defaultValue={doctor?.fee ?? 1000}
+                required
+              />
+            </label>
+
+            <label className="text-sm font-bold text-ink">
+              Experience (years)
+              <input
+                name="experience"
+                className={`${wsInput} mt-1.5 font-normal`}
+                type="number"
+                min={0}
+                defaultValue={doctor?.experienceYears ?? 0}
+                required
+              />
+            </label>
+
+            <label className="text-sm font-bold text-ink sm:col-span-2">
+              Clinical biography
+              <textarea
+                name="bio"
+                className={`${wsInput} mt-1.5 py-2 font-normal`}
+                rows={4}
+                defaultValue={doctor?.about || user.bio || ''}
+                required
+              />
+            </label>
+
+            <div className="sm:col-span-2">
+              <button type="submit" disabled={savingCredentials} className={wsPrimary}>
+                {savingCredentials ? 'Saving...' : 'Save Credentials & Profile'}
               </button>
             </div>
           </form>
-        </div>
+        </section>
       )}
-    </div>
+
+      {modal && <WsModalForm modal={modal} close={() => setModal(null)} />}
+    </WorkspaceShell>
   );
 }

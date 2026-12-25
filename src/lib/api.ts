@@ -231,6 +231,7 @@ export interface EnrichedAppointment extends Appointment {
   refundReason?: string;
   refundMethod?: string;
   refundAccount?: string;
+  notes?: string;
   createdAt?: string;
   txnId?: string;
   bookingRef?: string;

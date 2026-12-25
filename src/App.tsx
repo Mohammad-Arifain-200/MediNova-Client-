@@ -363,20 +363,32 @@ export default function App() {
   };
 
   const isAuthScreen = route === 'login' || route === 'doctor-login' || route === 'admin-login';
+  const isWorkspaceShell =
+    authReady &&
+    Boolean(user) &&
+    ((route === 'admin' && role === 'admin') || (route === 'doctor' && role === 'doctor'));
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f8fc] dark:bg-[#08111f] text-[#0b1f3a] dark:text-slate-100 transition-colors">
-      <Header
-        route={route}
-        onNavigate={navigate}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark((prev) => !prev)}
-        role={role}
-        userName={userName}
-        onSignOut={handleSignOut}
-      />
+    <div
+      className={
+        isWorkspaceShell
+          ? 'min-h-screen bg-canvas text-ink'
+          : 'min-h-screen flex flex-col bg-[#f4f8fc] dark:bg-[#08111f] text-[#0b1f3a] dark:text-slate-100 transition-colors'
+      }
+    >
+      {!isWorkspaceShell && (
+        <Header
+          route={route}
+          onNavigate={navigate}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((prev) => !prev)}
+          role={role}
+          userName={userName}
+          onSignOut={handleSignOut}
+        />
+      )}
 
-      <main className="flex-1">
+      <main className={isWorkspaceShell ? 'min-h-screen' : 'flex-1'}>
         {route === 'home' && (
           <HomeView
             doctors={doctors}
@@ -516,6 +528,9 @@ export default function App() {
                 })
               }
               onDoctorsRefresh={loadDoctors}
+              onUserUpdated={handleUserUpdated}
+              onGoHome={() => navigate('home')}
+              onSignOut={handleSignOut}
             />
           ) : (
             <LoginPageView
@@ -532,7 +547,13 @@ export default function App() {
               Restoring your administrator session...
             </div>
           ) : user && role === 'admin' ? (
-            <AdminPortalView appointments={appointments} onDoctorsRefresh={loadDoctors} />
+            <AdminPortalView
+              user={user}
+              appointments={appointments}
+              onDoctorsRefresh={loadDoctors}
+              onGoHome={() => navigate('home')}
+              onSignOut={handleSignOut}
+            />
           ) : (
             <LoginPageView
               portalRole="admin"
@@ -543,10 +564,10 @@ export default function App() {
           ))}
       </main>
 
-      <Footer onNavigate={navigate} />
+      {!isWorkspaceShell && <Footer onNavigate={navigate} />}
 
       {/* Compact Floating AI Guide Button */}
-      {route !== 'assistant' && !isAuthScreen && (
+      {route !== 'assistant' && !isAuthScreen && !isWorkspaceShell && (
         <FloatingAiButton
           isAuthenticated={Boolean(user && role === 'patient')}
           userPhone={user?.phone}

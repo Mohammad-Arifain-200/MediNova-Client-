@@ -17,6 +17,14 @@
   --color-teal-50: #e7f7f5;
   --color-teal-accent: #0d9488;
   --color-teal-deep: #0f766e;
+
+  /* Admin & Doctor Workspace (Figma Make exact tokens) */
+  --font-heading: "Manrope", system-ui, -apple-system, sans-serif;
+  --color-ink: #15282c;
+  --color-muted: #52666c;
+  --color-line: #dee8e8;
+  --color-brand: #08787d;
+  --color-canvas: #f3f8f8;
 }
 
 @layer base {
