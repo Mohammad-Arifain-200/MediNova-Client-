@@ -118,8 +118,11 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
 
+  // Keep route synced when users paste/click hash links or press Back/Forward
   useEffect(() => {
-    const syncRouteFromUrl = () => { setRoute(getInitialRoute()); };
+    const syncRouteFromUrl = () => {
+      setRoute(getInitialRoute());
+    };
     window.addEventListener('hashchange', syncRouteFromUrl);
     window.addEventListener('popstate', syncRouteFromUrl);
     return () => {

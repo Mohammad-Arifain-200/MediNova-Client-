@@ -85,7 +85,7 @@ export function AdminPortalView({ appointments, onDoctorsRefresh }: AdminPortalV
       .then((r) => setApplications(r.items))
       .catch(() => {});
     apiRequest<{ items: (Doctor & { verified?: boolean; suspended?: boolean })[] }>(
-      '/api/doctors?includeSuspended=true&limit=50'
+      '/api/doctors?includeSuspended=true&limit=200'
     )
       .then((r) => setDoctors(r.items))
       .catch(() => {});

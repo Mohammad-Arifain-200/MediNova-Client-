@@ -212,6 +212,8 @@ export function DoctorPortalView({
       await apiRequest('/api/prescriptions', {
         method: 'POST',
         body: JSON.stringify({
+          patientId: notePatient.patientId,
+          appointmentId: notePatient.id,
           patientName: notePatient.patientName || 'Patient',
           diagnosis: rxDiagnosis.trim() || 'Consultation Follow-up',
           advice: rxAdvice.trim(),
