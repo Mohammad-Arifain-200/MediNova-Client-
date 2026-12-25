@@ -20,6 +20,7 @@ import {
 import {
   AssistantLang,
   createVoiceRecognizer,
+  detectLanguage,
   formatCountdown,
   isVoiceSupported,
   speakReply,
@@ -196,13 +197,19 @@ export function UnifiedAiChat({
 
     const usedVoice = Boolean(opts?.fromVoice);
     const activeDraft = opts && 'draftOverride' in opts ? opts.draftOverride : bookingDraft;
+    const messageLang = detectLanguage(trimmed, selectedLang);
+
+    // Sync visible language toggle with detected spoken/typed language
+    if (messageLang !== selectedLang) {
+      setSelectedLang(messageLang);
+    }
 
     // Never let AI speak spontaneously when user types
     if (!usedVoice) stopSpeaking();
 
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang: selectedLang },
+      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang: messageLang },
     ]);
     setInput('');
     setLoading(true);
@@ -212,10 +219,15 @@ export function UnifiedAiChat({
         method: 'POST',
         body: JSON.stringify({
           message: trimmed,
-          lang: selectedLang,
+          lang: messageLang,
+          autoDetectLang: true,
           draft: activeDraft ?? undefined,
         }),
       });
+
+      if (data.lang === 'bn' || data.lang === 'en') {
+        setSelectedLang(data.lang);
+      }
 
       setBookingDraft(data.draft ?? null);
 
@@ -242,22 +254,12 @@ export function UnifiedAiChat({
       };
       setMessages((prev) => [...prev, replyMsg]);
 
-      if (data.redirectToLogin && onNavigate) {
-        showToast(
-          data.lang === 'bn'
-            ? 'অ্যাপয়েন্টমেন্ট বুক করতে আগে লগইন করুন।'
-            : 'Please log in to book an appointment.',
-          'info'
-        );
-        window.setTimeout(() => onNavigate('login'), 550);
-      }
-
       if (data.bookedAppointment) {
         onAppointmentBooked?.(data.bookedAppointment);
         showToast(
           data.lang === 'bn'
-            ? 'অ্যাপয়েন্টমেন্ট বুক হয়েছে! ২ ঘণ্টার মধ্যে পেমেন্ট সম্পন্ন করুন।'
-            : 'Appointment booked via AI! Please pay within 2 hours.',
+            ? 'অ্যাপয়েন্টমেন্ট বুক হয়েছে! ২ ঘণ্টার মধ্যে পেমেন্ট না করলে অটো বাতিল হয়ে যাবে।'
+            : 'Appointment booked! Pay within 2 hours or it will be auto-cancelled.',
           'success'
         );
       }
@@ -546,8 +548,8 @@ export function UnifiedAiChat({
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-[11px] font-bold text-amber-800 dark:text-amber-300 tabular-nums">
                           <Clock className="w-3 h-3" />
                           {msg.lang === 'bn'
-                            ? `২ ঘণ্টার মধ্যে পেমেন্ট · ${countdown.label}`
-                            : `Pay in 2h · ${countdown.label}`}
+                            ? `২ ঘণ্টার মধ্যে পেমেন্ট না করলে অটো বাতিল · ${countdown.label}`
+                            : `Auto-cancels if unpaid in 2h · ${countdown.label}`}
                         </span>
                       )}
                       {onPayAppointment && msg.bookedAppointment.paymentStatus !== 'Paid' && (
@@ -663,8 +665,9 @@ export function UnifiedAiChat({
                               disabled={loading}
                               onClick={() => {
                                 if (!isAuthenticated && onNavigate) {
+                                  const toastLang = msg.lang ?? selectedLang;
                                   showToast(
-                                    selectedLang === 'bn'
+                                    toastLang === 'bn'
                                       ? 'অ্যাপয়েন্টমেন্ট বুক করতে আগে লগইন করুন।'
                                       : 'Please log in to book an appointment.',
                                     'info'

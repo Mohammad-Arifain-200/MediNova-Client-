@@ -45,9 +45,10 @@ const ROUTE_TO_PATH: Record<AppRoute, string> = {
 };
 
 function parseRouteString(raw: string): AppRoute | null {
-  const cleaned = raw.replace(/^[#/]+|\/+$/g, '').toLowerCase();
+  const withoutQuery = raw.split('?')[0] || '';
+  const cleaned = withoutQuery.replace(/^[#/]+|\/+$/g, '').toLowerCase();
   if (!cleaned) return null;
-  if (cleaned === 'patient/login' || cleaned === 'login') return 'login';
+  if (cleaned === 'patient/login' || cleaned === 'patient-login' || cleaned === 'login') return 'login';
   if (cleaned === 'doctor/login' || cleaned === 'doctor-login') return 'doctor-login';
   if (cleaned === 'admin/login' || cleaned === 'admin-login') return 'admin-login';
   if (cleaned === 'dashboard/patient' || cleaned === 'patient') return 'patient';

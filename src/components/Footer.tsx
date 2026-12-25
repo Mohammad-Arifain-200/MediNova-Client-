@@ -167,31 +167,40 @@ export function Footer({ onNavigate }: FooterProps) {
                 </button>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('login')}
+                <a
+                  href="/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('login');
+                  }}
                   className="hover:text-[#38bdf8] transition-colors cursor-pointer"
                 >
                   Patient Login
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('doctor-login')}
+                <a
+                  href="/doctor/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('doctor-login');
+                  }}
                   className="hover:text-[#38bdf8] transition-colors cursor-pointer"
                 >
                   Doctor Portal
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('admin-login')}
+                <a
+                  href="/admin/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('admin-login');
+                  }}
                   className="hover:text-[#38bdf8] transition-colors cursor-pointer"
                 >
                   Admin Portal
-                </button>
+                </a>
               </li>
             </ul>
           </div>

@@ -2,10 +2,23 @@ import type { Prescription } from '../types/telehealth';
 
 export type AssistantLang = 'bn' | 'en';
 
-export function detectLanguage(text: string): AssistantLang {
-  // Bangla Unicode block check
-  if (/[\u0980-\u09FF]/.test(text)) return 'bn';
-  return 'en';
+const BANGLISH_REGEX =
+  /\b(ami|amar|amake|amader|tumi|tomar|apni|apnar|koro|korun|korte|korbo|korchi|kortesi|chai|chacchi|lagbe|dorkar|daktar|doctor\s+dekhate|dekhabo|dekhate|dekhben|ache|ase|nai|nei|hobe|hoy|hoise|hoyeche|kore|dao|din|den|kemon|kothay|kobe|kokhon|keno|ki|kisu|kichu|boro|choto|bhalo|valo|kharap|khub|onek|ektu|ekta|ekti|akta|shomossa|somossa|betha|byatha|jor|jwar|kashi|sordi|thanda|matha|gola|pet|buk|buke|hatu|komor|chulkani|chokh|daat|dat|diner|din|aaj|aj|ajke|kal|kalke|agamikal|porshu|sokal|sokale|dupur|dupure|bikal|bikale|bikel|shondha|sondha|rat|rate|raat|ekhon|jekono|taratari|taka|takar|koto|dite|parbo|parchi|parina|parbona|bujhi|bujhlam|bolo|bolen|bolun|bolbo|bolsi|bolchi|bujhina|thako|thaki|thaken|bari|basha|basa|bazar|asole|sheta|seta|eita|eta|oita|ota|ei|oi|kintu|ar|ebong|ba|jodi|tobe|tahole|kotha|shunbo|shunte|khabar|khao|khete|osudh|oshudh|medicine\s+khabo|presar|suger|diabetis|gastrik|serial|boking|bok|bokking|batil)\b/i;
+
+const ENGLISH_INTENT_REGEX =
+  /\b(the|is|are|was|were|have|has|had|can|could|would|should|will|want|need|please|hello|hi|hey|good|morning|afternoon|evening|night|today|tomorrow|yesterday|book|booking|appointment|appoinment|apointment|apoinment|schedule|slot|serial|reserve|doctor|specialist|physician|hospital|clinic|online|offline|video|person|chamber|fever|cough|cold|pain|chest|headache|migraine|stomach|skin|rash|itch|allergy|child|baby|kidney|liver|heart|pressure|blood|sugar|diabetes|thyroid|tooth|dental|eye|vision|ear|throat|bone|joint|knee|back|sleep|anxiety|stress|depression|mental|pregnant|pregnancy|period|medicine|prescription|symptom|symptoms|check|trend|vitals|help|what|which|when|where|how|why|who|yes|no|okay|ok|thanks|thank|cancel|stop|earliest|available|any|anytime|now|asap|time|date|city|problem|concern|feeling|feel|suffering|days|week|hours|pay|payment|refund|for|with|from|about|my|me|i'm|i\s+am|i\s+have|i\s+want|i\s+need|see\s+a)\b/i;
+
+export function detectLanguage(text: string, fallback: AssistantLang = 'en'): AssistantLang {
+  const cleaned = (text || '').trim();
+  if (!cleaned) return fallback;
+  // Bangla Unicode script always selects Bangla
+  if (/[\u0980-\u09FF]/.test(cleaned)) return 'bn';
+  // Romanized Banglish keywords strongly indicate Bangla reply
+  if (BANGLISH_REGEX.test(cleaned)) return 'bn';
+  // Clear English wording switches smoothly to English
+  if (ENGLISH_INTENT_REGEX.test(cleaned)) return 'en';
+  // Short/ambiguous inputs (e.g. city names, doctor names, "5:00 PM") keep conversation language
+  return fallback;
 }
 
 export function sanitizeWhatsappPhone(phone?: string): string {
@@ -146,8 +159,8 @@ export function buildAppointmentWhatsappText(params: {
       `ফি: ৳${params.fee.toLocaleString()}`,
       '',
       isOnline
-        ? `গুরুত্বপূর্ণ: AI দিয়ে বুক করা অ্যাপয়েন্টমেন্টের জন্য ২ ঘণ্টার মধ্যে (${params.deadlineLabel} এর আগে) পেমেন্ট সম্পন্ন করুন। কোনো কারণে ডাক্তার দেখাতে মিস করলে ৬০% টাকা রিফান্ড পাবেন।`
-        : `অফলাইন অ্যাপয়েন্টমেন্ট: পেমেন্ট করার পরও বাতিল করা যাবে। কোনো কারণে ডাক্তার দেখাতে মিস করলে ৬০% টাকা রিফান্ড পাবেন।`,
+        ? `গুরুত্বপূর্ণ: AI দিয়ে বুক করা অ্যাপয়েন্টমেন্টের জন্য ২ ঘণ্টার মধ্যে (${params.deadlineLabel} এর আগে) পেমেন্ট সম্পন্ন করুন, তা না হলে অ্যাপয়েন্টমেন্টটি অটোমেটিকভাবে বাতিল (Auto-Cancelled) হয়ে যাবে। কোনো কারণে ডাক্তার দেখাতে মিস করলে ৬০% টাকা রিফান্ড পাবেন।`
+        : `অফলাইন অ্যাপয়েন্টমেন্ট: ২ ঘণ্টার মধ্যে (${params.deadlineLabel} এর আগে) পেমেন্ট সম্পন্ন করুন, তা না হলে বুকিংটি অটো বাতিল হয়ে যাবে। পেমেন্ট করার পরও বাতিল করা যাবে এবং মিস করলে ৬০% টাকা রিফান্ড পাবেন।`,
     ].join('\n');
   }
   return [
@@ -160,8 +173,8 @@ export function buildAppointmentWhatsappText(params: {
     `Fee: BDT ${params.fee.toLocaleString()}`,
     '',
     isOnline
-      ? `Important: Please complete payment within 2 hours (before ${params.deadlineLabel}) for AI-assisted bookings. If you miss the visit, you can claim a 60% refund.`
-      : `Offline appointment policy: You may cancel after payment, and if you miss the consultation for any reason you can claim a 60% refund.`,
+      ? `Important: Please complete payment within 2 hours (before ${params.deadlineLabel}), otherwise your appointment will be automatically cancelled. If you miss the visit, you can claim a 60% refund.`
+      : `Important: Please complete payment within 2 hours (before ${params.deadlineLabel}), otherwise this booking hold will be automatically cancelled. You may cancel after payment, and missed visits qualify for a 60% refund.`,
   ].join('\n');
 }
 
