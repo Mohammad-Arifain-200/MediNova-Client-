@@ -118,6 +118,16 @@ export default function App() {
     document.documentElement.classList.toggle('dark', isDark);
   }, [isDark]);
 
+  useEffect(() => {
+    const syncRouteFromUrl = () => { setRoute(getInitialRoute()); };
+    window.addEventListener('hashchange', syncRouteFromUrl);
+    window.addEventListener('popstate', syncRouteFromUrl);
+    return () => {
+      window.removeEventListener('hashchange', syncRouteFromUrl);
+      window.removeEventListener('popstate', syncRouteFromUrl);
+    };
+  }, []);
+
   const loadDoctors = useCallback(async () => {
     try {
       const res = await apiRequest<DoctorQueryResult>('/api/doctors?limit=200');
@@ -209,8 +219,9 @@ export default function App() {
 
     setRoute(resolved);
     const nextHash = ROUTE_TO_HASH[resolved];
-    if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, '', nextHash || window.location.pathname);
+    const targetUrl = nextHash || '/';
+    if (window.location.hash !== nextHash || (!nextHash && window.location.pathname !== '/')) {
+      window.history.pushState(null, '', targetUrl);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

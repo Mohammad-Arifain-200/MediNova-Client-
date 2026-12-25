@@ -175,6 +175,12 @@ export function Footer({ onNavigate }: FooterProps) {
                   Patient Login
                 </button>
               </li>
+              <li>
+                <button type="button" onClick={() => onNavigate('doctor-login')} className="hover:text-[#38bdf8] transition-colors cursor-pointer">Doctor Portal</button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate('admin-login')} className="hover:text-[#38bdf8] transition-colors cursor-pointer">Admin Portal</button>
+              </li>
             </ul>
           </div>
 
