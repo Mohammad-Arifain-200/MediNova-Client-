@@ -28,20 +28,20 @@ import { SpecialistsView } from './components/SpecialistsView';
 import { useToast } from './components/ToastProvider';
 import { VideoConsultModal } from './components/VideoConsultModal';
 
-const ROUTE_TO_HASH: Record<AppRoute, string> = {
-  home: '',
-  specialists: '#/specialists',
-  departments: '#/departments',
-  'how-it-works': '#/how-it-works',
-  assistant: '#/assistant',
-  about: '#/about',
-  contact: '#/contact',
-  login: '#/login',
-  'doctor-login': '#/doctor/login',
-  'admin-login': '#/admin/login',
-  patient: '#/patient',
-  doctor: '#/doctor',
-  admin: '#/admin',
+const ROUTE_TO_PATH: Record<AppRoute, string> = {
+  home: '/',
+  specialists: '/specialists',
+  departments: '/departments',
+  'how-it-works': '/how-it-works',
+  assistant: '/assistant',
+  about: '/about',
+  contact: '/contact',
+  login: '/login',
+  'doctor-login': '/doctor/login',
+  'admin-login': '/admin/login',
+  patient: '/patient',
+  doctor: '/doctor',
+  admin: '/admin',
 };
 
 function parseRouteString(raw: string): AppRoute | null {
@@ -221,9 +221,8 @@ export default function App() {
     if (nextRoute === 'admin' && role !== 'admin') resolved = 'admin-login';
 
     setRoute(resolved);
-    const nextHash = ROUTE_TO_HASH[resolved];
-    const targetUrl = nextHash || '/';
-    if (window.location.hash !== nextHash || (!nextHash && window.location.pathname !== '/')) {
+    const targetUrl = ROUTE_TO_PATH[resolved];
+    if (window.location.pathname !== targetUrl || window.location.hash) {
       window.history.pushState(null, '', targetUrl);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -326,7 +325,7 @@ export default function App() {
       const doctorToOpen = pendingBookingDoctor;
       setPendingBookingDoctor(null);
       setRoute('specialists');
-      window.history.replaceState(null, '', ROUTE_TO_HASH.specialists);
+      window.history.replaceState(null, '', ROUTE_TO_PATH.specialists);
       setBookingDoctor(doctorToOpen);
       return;
     }
@@ -338,7 +337,7 @@ export default function App() {
         ? 'doctor'
         : 'patient';
     setRoute(target);
-    window.history.replaceState(null, '', ROUTE_TO_HASH[target]);
+    window.history.replaceState(null, '', ROUTE_TO_PATH[target]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -363,20 +362,21 @@ export default function App() {
   };
 
   const isAuthScreen = route === 'login' || route === 'doctor-login' || route === 'admin-login';
-  const isWorkspaceShell =
-    authReady &&
-    Boolean(user) &&
-    ((route === 'admin' && role === 'admin') || (route === 'doctor' && role === 'doctor'));
+  const isDedicatedPortalChrome =
+    route === 'doctor-login' ||
+    route === 'admin-login' ||
+    route === 'doctor' ||
+    route === 'admin';
 
   return (
     <div
       className={
-        isWorkspaceShell
+        isDedicatedPortalChrome
           ? 'min-h-screen bg-canvas text-ink'
           : 'min-h-screen flex flex-col bg-[#f4f8fc] dark:bg-[#08111f] text-[#0b1f3a] dark:text-slate-100 transition-colors'
       }
     >
-      {!isWorkspaceShell && (
+      {!isDedicatedPortalChrome && (
         <Header
           route={route}
           onNavigate={navigate}
@@ -388,7 +388,7 @@ export default function App() {
         />
       )}
 
-      <main className={isWorkspaceShell ? 'min-h-screen' : 'flex-1'}>
+      <main className={isDedicatedPortalChrome ? 'min-h-screen' : 'flex-1'}>
         {route === 'home' && (
           <HomeView
             doctors={doctors}
@@ -564,10 +564,10 @@ export default function App() {
           ))}
       </main>
 
-      {!isWorkspaceShell && <Footer onNavigate={navigate} />}
+      {!isDedicatedPortalChrome && <Footer onNavigate={navigate} />}
 
       {/* Compact Floating AI Guide Button */}
-      {route !== 'assistant' && !isAuthScreen && !isWorkspaceShell && (
+      {route !== 'assistant' && !isAuthScreen && !isDedicatedPortalChrome && (
         <FloatingAiButton
           isAuthenticated={Boolean(user && role === 'patient')}
           userPhone={user?.phone}

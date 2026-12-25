@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Building2,
   CalendarCheck,
   Check,
   Eye,
@@ -394,6 +393,399 @@ export function LoginPageView({
     }
   };
 
+  const isWorkspaceAuth = portalRole === 'doctor' || portalRole === 'admin';
+
+  if (isWorkspaceAuth) {
+    const isAdminPortal = portalRole === 'admin';
+    const highlights = isAdminPortal
+      ? [
+          'Verify specialist credentials & approve BMDC applications',
+          'Manage departments, platform users, and bookings',
+          'Audit payments, refunds, and patient support tickets',
+        ]
+      : [
+          'Manage daily consultation schedule & available slots',
+          'Review patient queue, video calls, and digital prescriptions',
+          'Track consultation earnings and specialty analytics live',
+        ];
+
+    return (
+      <div className="min-h-screen bg-canvas font-sans text-ink flex flex-col">
+        {/* Clean Minimal Workspace Auth Header (no public site navbar) */}
+        <header className="h-[72px] w-full max-w-[1160px] mx-auto px-4 sm:px-6 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="flex cursor-pointer items-center gap-3 text-left"
+          >
+            <span className="grid size-10 place-items-center rounded-xl bg-brand text-white shadow-xs">
+              <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 12h5l3-7 4 14 3-7h5" />
+              </svg>
+            </span>
+            <div>
+              <div className="font-heading text-[21px] leading-tight font-extrabold tracking-tight text-ink">
+                Medi<span className="text-brand">Nova</span>
+              </div>
+              <div className="text-[10.5px] font-bold tracking-[.14em] text-muted uppercase">
+                Healthcare
+              </div>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-white px-3.5 text-sm font-bold text-ink transition-colors hover:bg-[#eaf2f2]"
+          >
+            <ArrowLeft className="w-4 h-4 text-brand" />
+            <span>Back to Home</span>
+          </button>
+        </header>
+
+        <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-6 pb-12">
+          <div className="w-full max-w-[1040px] rounded-2xl border border-line bg-white shadow-[0_18px_48px_-24px_rgba(21,40,44,0.18)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 min-h-[590px]">
+            {/* Left Clinical Teal Brand Panel */}
+            <div className="relative lg:col-span-5 bg-[#065256] text-white p-7 sm:p-9 flex flex-col justify-between overflow-hidden">
+              <img
+                src="/images/auth_doctor_panel_1797789988507.jpg"
+                alt="MediNova clinical specialist"
+                className={`absolute inset-0 w-full h-full object-cover object-top ${
+                  isAdminPortal ? 'opacity-15 mix-blend-luminosity' : 'opacity-25'
+                }`}
+              />
+              <div className="absolute inset-0 bg-gradient-to-br from-[#064c50]/95 via-[#08787d]/88 to-[#053b3e]/95 pointer-events-none" />
+
+              <div className="relative z-10 space-y-6">
+                <div className="inline-flex items-center gap-2 rounded-full bg-white/12 border border-white/20 px-3 py-1.5 text-[11px] font-bold tracking-[.12em] uppercase">
+                  <span className="size-2 rounded-full bg-[#38e2be]" />
+                  {isAdminPortal ? 'Administration' : 'Specialist Workspace'}
+                </div>
+
+                <div className="space-y-3">
+                  <h2 className="font-heading text-[28px] sm:text-[32px] font-extrabold leading-[1.15] tracking-[-0.03em]">
+                    {isAdminPortal ? 'MediNova Admin Console' : 'MediNova Doctor Portal'}
+                  </h2>
+                  <p className="text-sm text-white/85 leading-relaxed">
+                    {isRegister ? meta.registerTagline : meta.loginTagline}
+                  </p>
+                </div>
+
+                <ul className="space-y-3 pt-2">
+                  {highlights.map((text) => (
+                    <li key={text} className="flex items-start gap-2.5 text-[13.5px] text-white/90">
+                      <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-white/15 text-[#6cf0d4]">
+                        <Check className="w-3 h-3 stroke-[3]" />
+                      </span>
+                      <span className="leading-snug">{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="relative z-10 mt-8 pt-5 border-t border-white/15 flex items-center justify-between text-xs text-white/75">
+                <span>Role-isolated workspace</span>
+                <span className="font-bold text-white/90">
+                  {isAdminPortal ? '/admin' : '/doctor'}
+                </span>
+              </div>
+            </div>
+
+            {/* Right Clean Form Panel */}
+            <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+              <div className="w-full max-w-[440px] mx-auto space-y-5">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-xs font-bold tracking-[.12em] text-brand uppercase">
+                    <meta.Icon className="w-4 h-4" />
+                    <span>{isAdminPortal ? 'Admin Access' : 'Doctor Access'}</span>
+                  </div>
+                  <h1 className="font-heading text-[28px] font-extrabold text-ink tracking-[-0.03em] leading-tight">
+                    {isRegister ? meta.registerTitle : meta.loginTitle}
+                  </h1>
+                  <p className="text-sm text-muted">
+                    {isRegister ? meta.registerSub : meta.loginSub}
+                  </p>
+                </div>
+
+                {!isAdminPortal && (
+                  <div
+                    role="tablist"
+                    aria-label="Doctor authentication mode"
+                    className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1 border border-line"
+                  >
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === 'login'}
+                      onClick={() => switchTab('login')}
+                      className={`min-h-10 cursor-pointer rounded-lg text-sm font-bold transition-colors ${
+                        tab === 'login' ? 'bg-brand text-white shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Sign In
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === 'register'}
+                      onClick={() => switchTab('register')}
+                      className={`min-h-10 cursor-pointer rounded-lg text-sm font-bold transition-colors ${
+                        tab === 'register' ? 'bg-brand text-white shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      Register
+                    </button>
+                  </div>
+                )}
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-lg border border-[#f2c8cb] bg-[#fbe7e8] px-3.5 py-2.5 text-sm font-medium text-[#9c3543]"
+                  >
+                    {error}
+                  </div>
+                )}
+
+                <form onSubmit={handleSubmit} className="space-y-3.5">
+                  {isRegister && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block text-xs font-bold text-ink">
+                        Full Name <span className="text-rose-500">*</span>
+                        <input
+                          type="text"
+                          required
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          placeholder={isAdminSetupMode ? 'Administrator Name' : 'Dr. Full Name'}
+                          className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none"
+                        />
+                      </label>
+
+                      {!isAdminSetupMode && (
+                        <label className="block text-xs font-bold text-ink">
+                          Phone Number <span className="text-rose-500">*</span>
+                          <input
+                            type="tel"
+                            required
+                            value={phone}
+                            onChange={(e) => setPhone(e.target.value)}
+                            placeholder="+880 17XX-XXXXXX"
+                            className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none tabular-nums"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  )}
+
+                  {tab === 'register' && !isAdminSetupMode && (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="block text-xs font-bold text-ink">
+                          Age <span className="text-rose-500">*</span>
+                          <input
+                            type="number"
+                            required
+                            min={18}
+                            max={120}
+                            value={age}
+                            onChange={(e) => setAge(e.target.value)}
+                            placeholder="e.g., 34"
+                            className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none tabular-nums"
+                          />
+                        </label>
+                        <label className="block text-xs font-bold text-ink">
+                          City <span className="text-rose-500">*</span>
+                          <select
+                            required
+                            value={city}
+                            onChange={(e) => setCity(e.target.value)}
+                            className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink focus:border-brand focus:outline-none"
+                          >
+                            {CITIES.map((c) => (
+                              <option key={c} value={c}>
+                                {c}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="block text-xs font-bold text-ink">
+                          BMDC Reg. Number <span className="text-rose-500">*</span>
+                          <input
+                            type="text"
+                            required
+                            value={bmdc}
+                            onChange={(e) => setBmdc(e.target.value)}
+                            placeholder="e.g., A-58412"
+                            className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none tabular-nums"
+                          />
+                        </label>
+                        <label className="block text-xs font-bold text-ink">
+                          Specialty <span className="text-rose-500">*</span>
+                          <select
+                            value={specialty}
+                            onChange={(e) => setSpecialty(e.target.value)}
+                            className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink focus:border-brand focus:outline-none"
+                          >
+                            {DEPARTMENTS.map((d) => (
+                              <option key={d.id} value={d.name}>
+                                {d.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
+
+                      <label className="block text-xs font-bold text-ink">
+                        Hospital / Chamber
+                        <input
+                          type="text"
+                          value={hospital}
+                          onChange={(e) => setHospital(e.target.value)}
+                          placeholder="e.g., MediNova Heart & Vascular Center"
+                          className="mt-1.5 min-h-10 w-full rounded-lg border border-line bg-white px-3 text-sm font-normal text-ink placeholder:text-muted focus:border-brand focus:outline-none"
+                        />
+                      </label>
+                    </>
+                  )}
+
+                  <label className="block text-xs font-bold text-ink">
+                    Email Address {isRegister && <span className="text-rose-500">*</span>}
+                    <div className="mt-1.5 flex items-center gap-2.5 rounded-lg border border-line bg-white px-3 focus-within:border-brand">
+                      <Mail className="w-4 h-4 text-muted shrink-0" />
+                      <input
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder={isAdminPortal ? 'admin@medinova.com' : 'doctor@medinova.com'}
+                        className="min-h-10 w-full bg-transparent text-sm font-normal text-ink placeholder:text-muted focus:outline-none"
+                      />
+                    </div>
+                  </label>
+
+                  <div className={`grid grid-cols-1 ${isRegister ? 'sm:grid-cols-2' : ''} gap-3`}>
+                    <label className="block text-xs font-bold text-ink">
+                      Password {isRegister && <span className="text-rose-500">*</span>}
+                      <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-white px-3 focus-within:border-brand">
+                        {!isRegister && <Lock className="w-4 h-4 text-muted shrink-0" />}
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          required
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder={isRegister ? 'Min. 8 chars' : 'Enter password'}
+                          className="min-h-10 w-full bg-transparent text-sm font-normal text-ink placeholder:text-muted focus:outline-none min-w-0"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="text-muted hover:text-ink cursor-pointer shrink-0"
+                        >
+                          {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </label>
+
+                    {isRegister && (
+                      <label className="block text-xs font-bold text-ink">
+                        Confirm Password <span className="text-rose-500">*</span>
+                        <div className="mt-1.5 flex items-center gap-2 rounded-lg border border-line bg-white px-3 focus-within:border-brand">
+                          <input
+                            type={showConfirmPassword ? 'text' : 'password'}
+                            required
+                            value={confirmPassword}
+                            onChange={(e) => setConfirmPassword(e.target.value)}
+                            placeholder="Re-enter password"
+                            className="min-h-10 w-full bg-transparent text-sm font-normal text-ink placeholder:text-muted focus:outline-none min-w-0"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmPassword((prev) => !prev)}
+                            aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                            className="text-muted hover:text-ink cursor-pointer shrink-0"
+                          >
+                            {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                          </button>
+                        </div>
+                      </label>
+                    )}
+                  </div>
+
+                  {isRegister && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5" aria-label="Password requirements">
+                      {[
+                        { ok: hasMinLen, label: '8+ chars' },
+                        { ok: hasUpper, label: 'Uppercase' },
+                        { ok: hasLower, label: 'Lowercase' },
+                        { ok: hasNumber, label: 'Number' },
+                        { ok: hasSpecial, label: 'Symbol' },
+                      ].map((rule) => (
+                        <span
+                          key={rule.label}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            rule.ok ? 'bg-[#daf3eb] text-[#11644e]' : 'bg-canvas text-muted'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" />
+                          {rule.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="mt-1 inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-bold text-white transition-colors hover:bg-[#066468] disabled:opacity-60"
+                  >
+                    {loading
+                      ? 'Please wait...'
+                      : isAdminSetupMode
+                      ? 'Save Admin Account & Enter'
+                      : tab === 'login'
+                      ? isAdminPortal
+                        ? 'Sign In to Admin Console'
+                        : 'Sign In to Doctor Portal'
+                      : 'Create Specialist Account'}
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+
+                  {!isAdminPortal && (
+                    <>
+                      <div className="relative py-1">
+                        <div className="absolute inset-0 flex items-center">
+                          <span className="w-full border-t border-line" />
+                        </div>
+                        <div className="relative flex justify-center text-xs">
+                          <span className="bg-white px-2.5 text-muted font-medium">or</span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={handleGoogleSignIn}
+                        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-line bg-white px-4 text-sm font-bold text-ink transition-colors hover:bg-canvas disabled:opacity-60"
+                      >
+                        <GoogleIcon />
+                        Continue with Google
+                      </button>
+                    </>
+                  )}
+                </form>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-[#eef3f8] dark:bg-[#071324] min-h-[calc(100vh-72px)] py-8 sm:py-12 px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-[1040px] space-y-4">
@@ -490,13 +882,7 @@ export function LoginPageView({
                         required
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder={
-                          isAdminSetupMode
-                            ? 'Administrator Name'
-                            : portalRole === 'doctor'
-                            ? 'Dr. Full Name'
-                            : 'Enter full name'
-                        }
+                        placeholder="Enter full name"
                         className="w-full rounded-xl bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 px-3.5 py-2.5 text-[13.5px] text-[#0b1f3a] dark:text-white placeholder:text-[#8ea1b8] focus:outline-none focus:border-[#124d8c]"
                       />
                     </div>
@@ -562,7 +948,7 @@ export function LoginPageView({
                   </div>
                 )}
 
-                {tab === 'register' && portalRole === 'patient' && (
+                {tab === 'register' && (
                   <div className="space-y-1">
                     <label className="text-[12px] font-semibold text-[#233a59] dark:text-slate-300">
                       Profile Image URL (Optional)
@@ -574,55 +960,6 @@ export function LoginPageView({
                       placeholder="https://i.ibb.co/..."
                       className="w-full rounded-xl bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 px-3.5 py-2.5 text-[13.5px] text-[#0b1f3a] dark:text-white placeholder:text-[#8ea1b8] focus:outline-none focus:border-[#124d8c]"
                     />
-                  </div>
-                )}
-
-                {tab === 'register' && portalRole === 'doctor' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-[12px] font-semibold text-[#233a59] dark:text-slate-300">
-                        BMDC Reg. Number
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={bmdc}
-                        onChange={(e) => setBmdc(e.target.value)}
-                        placeholder="e.g., A-58412"
-                        className="w-full rounded-xl bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 px-3.5 py-2.5 text-[13.5px] text-[#0b1f3a] dark:text-white focus:outline-none focus:border-[#124d8c] tabular-nums"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[12px] font-semibold text-[#233a59] dark:text-slate-300">
-                        Specialty
-                      </label>
-                      <select
-                        value={specialty}
-                        onChange={(e) => setSpecialty(e.target.value)}
-                        className="w-full rounded-xl bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 px-3 py-2.5 text-[13.5px] text-[#0b1f3a] dark:text-slate-200 focus:outline-none focus:border-[#124d8c]"
-                      >
-                        {DEPARTMENTS.map((d) => (
-                          <option key={d.id} value={d.name} className="bg-white dark:bg-[#0f1b2e]">
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="sm:col-span-2 space-y-1">
-                      <label className="text-[12px] font-semibold text-[#233a59] dark:text-slate-300">
-                        Hospital / Chamber
-                      </label>
-                      <div className="flex items-center gap-2 rounded-xl bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 px-3 py-2.5 focus-within:border-[#124d8c]">
-                        <Building2 className="w-3.5 h-3.5 text-[#647b99] shrink-0" />
-                        <input
-                          type="text"
-                          value={hospital}
-                          onChange={(e) => setHospital(e.target.value)}
-                          placeholder="e.g., MediNova Heart & Vascular Center"
-                          className="w-full bg-transparent text-[13.5px] text-[#0b1f3a] dark:text-white focus:outline-none"
-                        />
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -772,45 +1109,41 @@ export function LoginPageView({
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                {portalRole !== 'admin' && (
-                  <>
-                    <button
-                      type="button"
-                      disabled={loading}
-                      onClick={handleGoogleSignIn}
-                      className="w-full py-2.5 px-4 rounded-full bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 hover:border-[#0d9488] text-[13.5px] font-semibold text-[#1c3554] dark:text-white flex items-center justify-center gap-2.5 transition-all cursor-pointer disabled:opacity-60"
-                    >
-                      <GoogleIcon />
-                      {isRegister ? 'Sign up with Google' : 'Sign in with Google'}
-                    </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={handleGoogleSignIn}
+                  className="w-full py-2.5 px-4 rounded-full bg-white dark:bg-[#0b1629] border border-[#d6e1ee] dark:border-slate-700 hover:border-[#0d9488] text-[13.5px] font-semibold text-[#1c3554] dark:text-white flex items-center justify-center gap-2.5 transition-all cursor-pointer disabled:opacity-60"
+                >
+                  <GoogleIcon />
+                  Continue with Google
+                </button>
 
-                    <p className="text-center text-[12.5px] text-[#5c7290] dark:text-slate-400 pt-1">
-                      {tab === 'login' ? (
-                        <>
-                          Don’t have an account?{' '}
-                          <button
-                            type="button"
-                            onClick={() => switchTab('register')}
-                            className="font-bold text-[#1565f5] dark:text-[#60a5fa] hover:underline cursor-pointer"
-                          >
-                            Sign Up
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          Already have an account?{' '}
-                          <button
-                            type="button"
-                            onClick={() => switchTab('login')}
-                            className="font-bold text-[#1565f5] dark:text-[#60a5fa] hover:underline cursor-pointer"
-                          >
-                            Log In
-                          </button>
-                        </>
-                      )}
-                    </p>
-                  </>
-                )}
+                <p className="text-center text-[12.5px] text-[#5c7290] dark:text-slate-400 pt-1">
+                  {tab === 'login' ? (
+                    <>
+                      Don’t have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchTab('register')}
+                        className="font-bold text-[#1565f5] dark:text-[#60a5fa] hover:underline cursor-pointer"
+                      >
+                        Sign Up
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => switchTab('login')}
+                        className="font-bold text-[#1565f5] dark:text-[#60a5fa] hover:underline cursor-pointer"
+                      >
+                        Log In
+                      </button>
+                    </>
+                  )}
+                </p>
               </form>
             </div>
           </div>

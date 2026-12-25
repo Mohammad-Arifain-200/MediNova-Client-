@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { CITIES } from '../data/mockData';
 import { apiRequest, AuthUser, EnrichedAppointment } from '../lib/api';
 import { useLiveSync } from '../lib/liveSync';
 import { ConsultationMode, Department, Doctor, TimeSlot } from '../types/telehealth';
@@ -434,12 +435,15 @@ export function DoctorPortalView({
         <WsBadge key="st">{b.status}</WsBadge>,
         actions(
           queue && b.mode === 'Online Video' && b.status !== 'Cancelled' ? (
-            <WsAction
+            <button
               key="vid"
-              icon="video"
-              label={`Start video call with ${b.patientName || 'patient'}`}
+              type="button"
               onClick={() => onStartVideoForQueue(b.patientName || 'Patient')}
-            />
+              className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-2.5 text-xs font-bold text-white transition-colors hover:bg-[#066468]"
+            >
+              <WsIcon name="video" size={14} />
+              <span>Join</span>
+            </button>
           ) : null,
           queue ? (
             <WsAction
@@ -878,13 +882,18 @@ export function DoctorPortalView({
 
             <label className="text-sm font-bold text-ink">
               Location / city
-              <input
+              <select
                 name="city"
                 className={`${wsInput} mt-1.5 font-normal`}
-                type="text"
                 defaultValue={doctor?.city || user.city || 'Dhaka'}
                 required
-              />
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </label>
 
             <label className="text-sm font-bold text-ink">
