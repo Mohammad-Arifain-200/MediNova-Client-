@@ -8,6 +8,8 @@
 - **Doctor Portal:** https://medi-nova-client-1x5n.vercel.app/doctor/login
 - **Admin Portal:** https://medi-nova-client-1x5n.vercel.app/admin/login
 - **Backend API Repository:** https://github.com/Mohammad-Arifain-200/MediNova-Server
+- **Admin Email: admin@caresync.com
+- **Admin Password: Admin@1234
 
 ## Key Features
 - **Specialist Directory & Smart Search:** Browse 80+ specialists across 18 medical departments and 12 cities with filters for Online Video and In-Person chamber slots.
